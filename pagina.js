@@ -593,15 +593,18 @@
     if (!medicoes.length && !media) return null;
     const ultima = medicoes[medicoes.length - 1];
     const exp = (l) => l.some((m) => m.experimental !== false);
-    const janela = media && media.ate ? medicoes.filter((m) => !m.fora && m.data <= media.ate && m.data >= P.somarDias(media.ate, -6)) : medicoes;
     const falta = media && media.medicoes !== null && media.medicoes < 3 ? 3 - media.medicoes : 0;
-    const { pontos, outraVersao } = A.serie(medicoes);
+    const { pontos, outraVersao, ref } = A.serie(medicoes, media && media.ate);
+    // As que entram na média e na faixa, pela mesma regra do app: a marca delas é a dos dois números.
+    const contam = medicoes.filter((m) => A.motivo(m, ref) === null);
+    const janela = media && media.ate ? contam.filter((m) => m.data <= media.ate && m.data >= P.somarDias(media.ate, -6)) : contam;
     const lista = medicoes.slice().reverse();
     const corpo = el('ul.itens');
     const linha = (m) => el('li', null, el('div', null, `${P.diaMes(m.data)}${m.hora ? `, ${m.hora}` : ''}`,
       el('p.rot', null, [m.fc === null ? null : `FC ${Math.round(m.fc)} bpm`, m.fonte && nomeDe(FONTES, m.fonte), m.posicao, m.qualidade && `qualidade ${m.qualidade}`, m.descartados === null ? null : `${v1(m.descartados)}% descartado`].filter(Boolean).join(' · ')),
+      A.motivo(m, ref) && el('p.rot', null, A.motivo(m, ref)),
       m.respostas.length ? el('p.rot', null, m.respostas.map((r) => `${RESPOSTAS[r.chave]} ${r.valor}`).join(' · ')) : null),
-    el('div.valor', null, `${Math.round(A.emMs(m))} ms`, m.fora && el('p.rot', null, 'fora do horário'), m.experimental !== false && marca(m.experimental ? 'experimental' : 'sem marca')));
+    el('div.valor', null, `${Math.round(A.emMs(m))} ms`, m.experimental !== false && marca(m.experimental ? 'experimental' : 'sem marca')));
     corpo.append(...lista.slice(0, 7).map(linha));
     const resto = lista.length > 7 && botao(`Mostrar as ${lista.length}`, 'toque', (ev) => { corpo.append(...lista.slice(7).map(linha)); ev.currentTarget.remove(); });
     return el('div.grade.m21', null,
@@ -609,9 +612,9 @@
         ultima && [`Em ${P.diaMes(ultima.data)}`, `${Math.round(A.emMs(ultima))} ms`, ultima.experimental !== false && 'experimental'],
         ultima && ['FC de repouso', ultima.fc === null ? null : `${Math.round(ultima.fc)} bpm`, ultima.experimental !== false && 'experimental'],
         media && media.rmssd !== null && !falta && ['Média de 7 dias', `${Math.round(media.rmssd)} ms`, exp(janela) && 'experimental'],
-        media && media.faixa && ['Faixa normal do aluno', `${Math.round(media.faixa.de)} a ${Math.round(media.faixa.ate)} ms`, exp(medicoes) && 'experimental'],
+        media && media.faixa && ['Faixa normal do aluno', `${Math.round(media.faixa.de)} a ${Math.round(media.faixa.ate)} ms`, exp(contam) && 'experimental'],
       ]), falta > 0 && el('p.t2.m13', null, `Média de 7 dias: ${falta === 1 ? 'falta 1 medição' : `faltam ${falta} medições`}.`), el('p.rot.m13', null, 'Medida pelo celular do aluno, comparada só com ele mesmo. Não é diagnóstico.')),
-      pontos.length > 3 ? caixa('Dia a dia', grafico(pontos, media && media.faixa), el('p.rot.m8', null, `Pontos: cada dia. Linha: a média de 7 dias.${media && media.faixa ? ' Fundo claro: a faixa normal.' : ''}${pontos.some((x) => x.fora) ? ' Vazado: fora do horário, não entra na média.' : ''}`),
+      pontos.length > 3 ? caixa('Dia a dia', grafico(pontos, media && media.faixa), el('p.rot.m8', null, `Pontos: cada dia. Linha: a média de 7 dias.${media && media.faixa ? ' Fundo claro: a faixa normal.' : ''}${pontos.some((x) => !x.conta) ? ' Vazado: não entra na média (fora do horário, ou outra fonte ou posição).' : ''}`),
         outraVersao > 0 && el('p.rot', null, `${conta(outraVersao, 'medição ficou', 'medições ficaram')} fora do gráfico: outra versão do cálculo.`), exp(medicoes) && marca('experimental')) : null,
       medicoes.length ? caixa('Medições', corpo, medicoes.some((m) => m.respostas.length) && el('p.rot.m8', null, 'Respostas: 1 = muito bom · 7 = muito ruim'), resto) : null);
   }
@@ -627,7 +630,9 @@
     const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `VFC de ${pontos.length} dias, de ${Math.round(lo)} a ${Math.round(hi)} ms` });
     if (fx) g.append(svg('rect', { x: 0, width: W, y: y(fx.ate).toFixed(1), height: Math.max(1, y(fx.de) - y(fx.ate)).toFixed(1), rx: 5, fill: '#1B1F24' }));
     if (d) g.append(svg('path', { d, fill: 'none', stroke: '#F3F5F6', 'stroke-width': 1.5, 'stroke-linejoin': 'round' }));
-    pontos.forEach((p, i) => g.append(svg('circle', { cx: x(p).toFixed(1), cy: y(p.ms).toFixed(1), r: i === pontos.length - 1 ? 4 : 2.5, ...(p.fora ? { fill: '#0C0E11', stroke: '#A6ADB5' } : { fill: i === pontos.length - 1 ? '#C6F432' : '#A6ADB5' }) })));
+    // Em destaque, a última que conta; vazadas, as que não contam.
+    const ultima = pontos.reduce((a, p, i) => (p.conta ? i : a), -1);
+    pontos.forEach((p, i) => g.append(svg('circle', { cx: x(p).toFixed(1), cy: y(p.ms).toFixed(1), r: i === ultima ? 4 : 2.5, ...(!p.conta ? { fill: '#0C0E11', stroke: '#A6ADB5' } : { fill: i === ultima ? '#C6F432' : '#A6ADB5' }) })));
     return el('div.grafico', null, el('p.rot.n.pontas', null, el('span', null, `${Math.round(hi)} ms`)), g, el('p.rot.n.pontas', null, el('span', null, `${Math.round(lo)} ms`)), el('p.rot.n.pontas', null, el('span', null, dataCurta(pontos[0].data)), el('span', null, dataCurta(pontos[pontos.length - 1].data))));
   }
 

@@ -169,22 +169,57 @@
   const emMs = (m) => (m.rmssd !== null ? m.rmssd : Math.exp(m.ln));
 
   /**
-   * As medições que podem ir no mesmo gráfico (a versão do cálculo da mais nova: versões diferentes não se comparam), cada
-   * uma com a média dos 7 dias até ela, só com 3 ou mais que valem (sem as fora do horário), como no app.
+   * Com qual medição as outras se comparam, como no app (DEC-081): a versão do cálculo é a mais nova; a fonte e a posição,
+   * as que têm mais medições no horário nos 7 dias até `ate`. No empate, as da mais nova; sem nenhuma na semana, a mais
+   * nova de todas. null = nenhuma no horário. As medições vêm da mais velha para a mais nova.
    */
-  function serie(medicoes) {
-    if (!medicoes.length) return { pontos: [], outraVersao: 0 };
-    const metodo = medicoes[medicoes.length - 1].metodo;
-    const iguais = medicoes.filter((m) => m.metodo === metodo);
+  function referencia(medicoes, ate) {
+    const valem = medicoes.filter((m) => !m.fora && m.data <= ate);
+    if (!valem.length) return null;
+    const metodo = valem.reduce((a, m) => Math.max(a, m.metodo || 0), 0);
+    const atuais = valem.filter((m) => (m.metodo || 0) === metodo);
+    const desde = P.somarDias(ate, -6);
+    const grupos = new Map();
+    for (const m of atuais) {
+      if (m.data < desde) continue;
+      const k = JSON.stringify([m.fonte, m.posicao]);
+      grupos.set(k, { n: (grupos.has(k) ? grupos.get(k).n : 0) + 1, ultima: m });
+    }
+    let melhor = null;
+    for (const g of grupos.values()) if (!melhor || g.n > melhor.n || (g.n === melhor.n && g.ultima.data > melhor.ultima.data)) melhor = g;
+    return melhor ? melhor.ultima : atuais[atuais.length - 1];
+  }
+
+  /** Por que a medição não entra na média, com as palavras do app; null = entra. */
+  function motivo(m, ref) {
+    if (m.fora) return 'fora do horário, não conta';
+    if (!ref) return null;
+    if ((m.metodo || 0) !== (ref.metodo || 0)) return 'outra versão do cálculo, não conta';
+    if (m.fonte !== ref.fonte) return m.fonte === 'cinta' ? 'com a cinta, não conta' : m.fonte === 'camera' ? 'com a câmera, não conta' : 'outra fonte, não conta';
+    if (m.posicao !== ref.posicao) return m.posicao === 'sentado' || m.posicao === 'deitado' ? `${m.posicao}, não conta` : 'outra posição, não conta';
+    return null;
+  }
+
+  /**
+   * As medições que vão no gráfico (só as da versão do cálculo da referência: versões diferentes não se comparam), cada
+   * uma com a média dos 7 dias até ela, só com 3 ou mais que contam. `ate`: o último dia da média do arquivo ou, sem ela,
+   * o da medição mais nova.
+   */
+  function serie(medicoes, ate) {
+    if (!medicoes.length) return { pontos: [], outraVersao: 0, ref: null };
+    const ultima = medicoes[medicoes.length - 1];
+    const ref = referencia(medicoes, ate || ultima.data);
+    const iguais = medicoes.filter((m) => (m.metodo || 0) === ((ref || ultima).metodo || 0));
+    const conta = iguais.map((m) => motivo(m, ref) === null);
     const pontos = iguais.map((m, i) => {
       const desde = P.somarDias(m.data, -6);
       const l = [];
-      for (let j = i; j >= 0 && iguais[j].data >= desde; j--) if (!iguais[j].fora) l.push(iguais[j].ln);
-      return { data: m.data, ms: emMs(m), fora: m.fora, media: l.length >= 3 ? Math.exp(l.reduce((a, b) => a + b, 0) / l.length) : null };
+      for (let j = i; j >= 0 && iguais[j].data >= desde; j--) if (conta[j]) l.push(iguais[j].ln);
+      return { data: m.data, ms: emMs(m), conta: conta[i], media: l.length >= 3 ? Math.exp(l.reduce((a, b) => a + b, 0) / l.length) : null };
     });
-    return { pontos, outraVersao: medicoes.length - iguais.length };
+    return { pontos, outraVersao: medicoes.length - iguais.length, ref };
   }
 
-  const API = { MAX_BYTES, NAO_LI, lerArquivo, emMs, serie };
+  const API = { MAX_BYTES, NAO_LI, lerArquivo, emMs, motivo, serie };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else raiz.PassadaAluno = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

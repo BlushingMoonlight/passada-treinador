@@ -123,7 +123,9 @@
     if (!ehObjeto(o)) return { vfc: null, fora: 0 };
     const brutas = lista(o, 'medicoes', 3660);
     const medicoes = brutas.map(medicao).filter(Boolean).sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0));
-    return { vfc: { medicoes, media: media(pega(o, 'media_7_dias')) }, fora: brutas.length - medicoes.length };
+    const m = media(pega(o, 'media_7_dias'));
+    // O dia até onde a média olha: o dela ou, sem medição na semana (a média vem null), o fim do período do arquivo.
+    return { vfc: { medicoes, media: m, ate: (m && m.ate) || dia(pega(o, 'periodo'), 'ate') }, fora: brutas.length - medicoes.length };
   }
 
   /** Um arquivo do aluno: { erro } ou { treinos, semana, vfc, treinosFora, medicoesFora }. */
@@ -194,16 +196,16 @@
   function motivo(m, ref) {
     if (m.fora) return 'fora do horário, não conta';
     if (!ref) return null;
-    if ((m.metodo || 0) !== (ref.metodo || 0)) return 'cálculo antigo, não conta';
     if (m.fonte !== ref.fonte) return m.fonte === 'cinta' ? 'com a cinta, não conta' : m.fonte === 'camera' ? 'com a câmera, não conta' : 'outra fonte, não conta';
     if (m.posicao !== ref.posicao) return m.posicao === 'sentado' || m.posicao === 'deitado' ? `${m.posicao}, não conta` : 'outra posição, não conta';
+    if ((m.metodo || 0) !== (ref.metodo || 0)) return 'cálculo antigo, não conta';
     return null;
   }
 
   /**
    * As medições que vão no gráfico (só as da versão do cálculo da referência: versões diferentes não se comparam), cada
-   * uma com a média dos 7 dias até ela, só com 3 ou mais que contam. `ate`: o último dia da média do arquivo ou, sem ela,
-   * o da medição mais nova.
+   * uma com a média dos 7 dias até ela, só com 3 ou mais que contam. `ate`: o dia até onde a média do arquivo olha (o
+   * `ate` da leitura) ou, sem ele, o da medição mais nova.
    */
   function serie(medicoes, ate) {
     if (!medicoes.length) return { pontos: [], outraVersao: 0, ref: null };

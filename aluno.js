@@ -85,7 +85,7 @@
       })).filter((x) => x.de !== null || x.ate !== null),
       voz: ehObjeto(voz) ? {
         ligada: sim(voz, 'ligada'), quanto: txt(voz, 'quanto_corrige', 30),
-        avisos: lista(voz, 'avisos', 50).map((a) => ({ tipo: txt(a, 'tipo', 60), vezes: int(a, 'vezes', 1, 100000) })).filter((a) => a.tipo && a.vezes),
+        semAvisos: pega(voz, 'avisos') === null, avisos: lista(voz, 'avisos', 50).map((a) => ({ tipo: txt(a, 'tipo', 60), vezes: int(a, 'vezes', 1, 100000) })).filter((a) => a.tipo && a.vezes),
       } : null,
       dinamica: ehObjeto(din) ? {
         base: txt(din, 'base', 60), contato_medido: num(din, 'contato_medido_pct', 0, 100),

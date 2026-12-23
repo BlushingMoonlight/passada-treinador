@@ -589,12 +589,12 @@
 
   /* ---- A VFC: os números e a faixa da própria pessoa, sem dizer o que fazer com eles ---- */
 
-  function vfc({ medicoes, media }) {
+  function vfc({ medicoes, media, ate }) {
     if (!medicoes.length && !media) return null;
     const ultima = medicoes[medicoes.length - 1];
     const exp = (l) => l.some((m) => m.experimental !== false);
     const falta = media && media.medicoes !== null && media.medicoes < 3 ? 3 - media.medicoes : 0;
-    const { pontos, outraVersao, ref } = A.serie(medicoes, media && media.ate);
+    const { pontos, outraVersao, ref } = A.serie(medicoes, ate);
     // As que entram na média e na faixa, pela mesma regra do app: a marca delas é a dos dois números.
     const contam = medicoes.filter((m) => A.motivo(m, ref) === null);
     const janela = media && media.ate ? contam.filter((m) => m.data <= media.ate && m.data >= P.somarDias(media.ate, -6)) : contam;

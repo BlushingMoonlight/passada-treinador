@@ -194,7 +194,7 @@
   function motivo(m, ref) {
     if (m.fora) return 'fora do horário, não conta';
     if (!ref) return null;
-    if ((m.metodo || 0) !== (ref.metodo || 0)) return 'outra versão do cálculo, não conta';
+    if ((m.metodo || 0) !== (ref.metodo || 0)) return 'cálculo antigo, não conta';
     if (m.fonte !== ref.fonte) return m.fonte === 'cinta' ? 'com a cinta, não conta' : m.fonte === 'camera' ? 'com a câmera, não conta' : 'outra fonte, não conta';
     if (m.posicao !== ref.posicao) return m.posicao === 'sentado' || m.posicao === 'deitado' ? `${m.posicao}, não conta` : 'outra posição, não conta';
     return null;
